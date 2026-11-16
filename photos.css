@@ -9,6 +9,9 @@
 .np-head{padding:11px 14px;display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border);background:rgba(117,176,182,.04)}
 .np-num{font-family:'DM Mono',monospace;font-size:.7rem;font-weight:500;color:var(--accent);background:rgba(16,77,94,.1);padding:2px 7px;border-radius:4px}
 .np-title{font-size:.85rem;font-weight:600;color:var(--text);flex:1}
+.np-name{flex:1;min-width:0;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:.85rem;font-weight:600;padding:5px 8px;outline:none}
+.np-name:focus{border-color:var(--accent)}
+.np-name::placeholder{font-weight:400;color:var(--muted)}
 .np-count{font-family:'DM Mono',monospace;font-size:.7rem;color:var(--ok);background:rgba(22,163,74,.12);padding:2px 8px;border-radius:20px;display:none}
 .np-count.show{display:inline-block}
 

@@ -222,11 +222,20 @@ const PAGES = [
   { id:'photos',       icon:'📷', title:'Photos' },
 ];
 
+/* key   : identifiant de stockage (inchangé → les photos déjà prises restent)
+   label : libellé affiché et imprimé
+   free  : l'utilisateur donne lui-même un nom à la photo */
 const PHOTO_SECTIONS = [
-  { title:'Photo Site',     labels:['Photo Site 1','Photo Site 2','Photo Site 3','Photo Site 4'] },
-  { title:'Photo Matériel', labels:['Photo Matériel 1','Photo Matériel 2','Photo Matériel 3','Photo Matériel 4'] },
-  { title:'Autre',          labels:['Autre 1','Autre 2','Autre 3','Autre 4'] },
+  { title:'Photo site/bâtiment', items:[1,2,3,4].map(n=>({ key:'Photo Site '+n,     label:'Photo site/bâtiment '+n })) },
+  { title:'Photo Matériel',      items:[1,2,3,4].map(n=>({ key:'Photo Matériel '+n, label:'Photo Matériel '+n })) },
+  { title:'Autre',               items:[1,2,3,4].map(n=>({ key:'Autre '+n,          label:'Autre '+n, free:true })) },
 ];
+function photoLabel(it){ return (it.free && g('photo_name_'+catId(it.key))) || it.label; }
+
+/* Valeurs pré-remplies : utilisées à l'écran ET dans le PDF */
+const DEFAULT_TECH = 'Khalil NEFFATI';
+const FIELD_DEFAULTS = { technicien: DEFAULT_TECH, redige_par: DEFAULT_TECH };
+function gd(id){ return g(id, FIELD_DEFAULTS[id] || ''); }
 
 let currentPage = 0;
 let actionRows  = [];
@@ -328,7 +337,7 @@ function buildContent(){
   const p1=mkPage('entete');
   p1.appendChild(card('📋 Identification du rapport',`
     <div class="field-row"><span class="field-label">N° de rapport (auto)</span><div class="rapnum-display" id="f_rapport_num">${buildRapNum()}</div></div>
-    <div class="field-row"><span class="field-label">Technicien</span><input class="field-input" id="f_technicien" value="${esc(g('technicien','Khalil NEFFATI'))}" oninput="s('technicien',this.value);updateProgress()"></div>
+    <div class="field-row"><span class="field-label">Technicien</span><input class="field-input" id="f_technicien" value="${esc(gd('technicien'))}" oninput="s('technicien',this.value);updateProgress()"></div>
     <div class="field-row"><span class="field-label">Date</span><input class="field-input" type="date" id="f_date" value="${__dateToISO(g('date',new Date().toLocaleDateString('fr-FR')))}" onchange="s('date',__dateFromISO(this.value));updateProgress()"></div>
   `));
   p1.appendChild(card('📍 Informations du projet',`
@@ -399,7 +408,7 @@ function buildContent(){
   p4.appendChild(actCard);
   p4.appendChild(card('📅 Prochaine réunion',`
     <div class="field-row"><span class="field-label">Date</span><input class="field-input" type="date" id="f_date_prochaine_reunion" value="${__dateToISO(g('date_prochaine_reunion'))}" onchange="s('date_prochaine_reunion',__dateFromISO(this.value));updateProgress()"></div>
-    <div class="field-row"><span class="field-label">Rédigé par</span><input class="field-input" id="f_redige_par" value="${esc(g('redige_par','Khalil NEFFATI'))}" oninput="s('redige_par',this.value)"></div>
+    <div class="field-row"><span class="field-label">Rédigé par</span><input class="field-input" id="f_redige_par" value="${esc(gd('redige_par'))}" oninput="s('redige_par',this.value)"></div>
   `));
   content.appendChild(p4);
   buildActions();
@@ -414,6 +423,7 @@ function buildContent(){
       Appuyez sur <strong style="color:var(--accent)">📷 Photo</strong> pour ouvrir l'appareil photo,
       ou <strong style="color:var(--accent2)">🖼 Galerie</strong> pour choisir depuis vos fichiers.
       Chaque catégorie accepte plusieurs photos. <strong style="color:var(--danger)">🗑</strong> supprime une photo.
+      Dans <strong>Autre</strong>, donnez un nom à la photo (il est demandé à la première photo et modifiable à tout moment).
     </div>`;
   p5.appendChild(introCard);
 
@@ -424,7 +434,7 @@ function buildContent(){
     secCard.innerHTML=`<div class="section-card-header"><h3>📸 ${sec.title}</h3></div>`;
     const grid=document.createElement('div');
     grid.className='np-grid';
-    sec.labels.forEach(label=>grid.appendChild(photoCard(label)));
+    sec.items.forEach(it=>grid.appendChild(photoCard(it)));
     secCard.appendChild(grid);
     p5.appendChild(secCard);
   });
@@ -646,11 +656,16 @@ function syncPIToActions(){
 }
 
 /* ═══ PHOTOS (bloc commun : photos.js) ═══ */
-function photoCard(label){
+function photoCard(it){
+  const key=it.key;
   return NeosPhotos.card({
-    title: label,
-    get: ()=>photoData[label]||[],
-    set: list=>{ photoData[label]=list; return savePhotos(); }
+    title: it.label,
+    get: ()=>photoData[key]||[],
+    set: list=>{ photoData[key]=list; return savePhotos(); },
+    rename: it.free ? {
+      get: ()=>g('photo_name_'+catId(key)),
+      set: v=>s('photo_name_'+catId(key), v)
+    } : null
   });
 }
 function savePhotos(){
@@ -726,7 +741,65 @@ async function exportPDF(){
       y += Math.max(lines.length*4.3,4.3)+1.8;
     };
 
-    const proj=__pdfSafe(g('projet_nom')||'\u2014'), tech=__pdfSafe(g('technicien')||'\u2014'), date=__pdfSafe(g('date')||new Date().toLocaleDateString('fr-FR'));
+    /* Tableau d'actions : même présentation que le tableau « Suivi des
+       actions » du projet (en-têtes gris en capitales, lignes séparées,
+       statut en couleur), avec les actions telles que les voit ce rapport. */
+    const STATUS_RGB = { 'Fait':[22,163,74], 'En cours':[117,176,182], 'Bloqué':[220,38,38], 'À faire':[100,116,139] };
+    const drawActionsTable = (rows)=>{
+      const cols = [
+        { key:'qui',    title:'QUI',    w:38 },
+        { key:'date',   title:'DATE',   w:24 },
+        { key:'action', title:'ACTION', w:88 },
+        { key:'statut', title:'STATUT', w:contentW-38-24-88 },
+      ];
+      const padX=2.5, lineH=4, padY=2.6;
+      const header = ()=>{
+        checkBreak(10);
+        doc.setFillColor(244,245,247); doc.rect(marginX, y, contentW, 7.5, 'F');
+        doc.setFont('helvetica','bold'); doc.setFontSize(7.5); doc.setTextColor(100,116,139);
+        let x=marginX;
+        cols.forEach(c=>{ doc.text(c.title, x+padX, y+5); x+=c.w; });
+        y+=7.5;
+        doc.setDrawColor(226,229,234); doc.setLineWidth(0.3);
+        doc.line(marginX, y, pageW-marginX, y);
+      };
+      if(!rows.length){
+        doc.setFont('helvetica','italic'); doc.setFontSize(9); doc.setTextColor(120,120,120);
+        doc.text('Aucune action.', marginX, y); y+=6; return;
+      }
+      header();
+      rows.forEach(r=>{
+        doc.setFont('helvetica','normal'); doc.setFontSize(8.5);
+        const vals = {
+          qui: __pdfSafe(r.qui)||'\u2014',
+          date: __pdfSafe(r.date)||'\u2014',
+          action: (r.linkedKey ? 'Réserve '+__pdfSafe(r.linkedLabel)+' : ' : '') + (__pdfSafe(r.action)||'\u2014'),
+          statut: __pdfSafe(r.statut||'À faire'),
+        };
+        const lines = {};
+        cols.forEach(c=>{ lines[c.key]=doc.splitTextToSize(vals[c.key], c.w-padX*2); });
+        const rowH = Math.max(...cols.map(c=>lines[c.key].length))*lineH + padY*2;
+        if(y+rowH>bottomLimit){ doc.addPage(); y=20; header(); }
+        let x=marginX;
+        cols.forEach(c=>{
+          if(c.key==='statut'){
+            const rgb=STATUS_RGB[r.statut]||STATUS_RGB['À faire'];
+            doc.setFont('helvetica','bold'); doc.setTextColor(...rgb);
+          } else if(c.key==='action' && r.linkedKey){
+            doc.setFont('helvetica','normal'); doc.setTextColor(160,40,40);
+          } else {
+            doc.setFont('helvetica','normal'); doc.setTextColor(23,34,59);
+          }
+          doc.text(lines[c.key], x+padX, y+padY+3);
+          x+=c.w;
+        });
+        y+=rowH;
+        doc.setDrawColor(226,229,234); doc.setLineWidth(0.3);
+        doc.line(marginX, y, pageW-marginX, y);
+      });
+    };
+
+    const proj=__pdfSafe(g('projet_nom')||'\u2014'), tech=__pdfSafe(gd('technicien')||'\u2014'), date=__pdfSafe(g('date')||new Date().toLocaleDateString('fr-FR'));
     const rapnum=__pdfSafe(buildRapNum()||'\u2014');
     doc.setFont('helvetica','bold'); doc.setFontSize(16); doc.setTextColor(16,77,94);
     doc.text('RAPPORT OUVERTURE CHANTIER', marginX, y); y+=6;
@@ -787,29 +860,27 @@ async function exportPDF(){
     });
 
     sectionTitle('Actions à mener');
-    getProjectActions().forEach((row,i)=>{
-      if(row.qui || row.date || row.action){
-        addField(`Action ${i+1}`, `${row.action||'\u2014'} (Responsable: ${row.qui||'\u2014'}, Date: ${row.date||'\u2014'}, Statut: ${row.statut||'À faire'})`);
-      }
-    });
+    drawActionsTable(getProjectActions().filter(r=>r.qui||r.date||r.action));
+    y+=4;
 
     sectionTitle('Prochaine réunion');
     addField('Date', g('date_prochaine_reunion'));
-    addField('Rédigé par', g('redige_par'));
+    addField('Rédigé par', gd('redige_par'));
 
     // Photos
-    const photoSections = PHOTO_SECTIONS.filter(sec => sec.labels.some(l => (photoData[l]||[]).length));
+    const photoSections = PHOTO_SECTIONS.filter(sec => sec.items.some(it => (photoData[it.key]||[]).length));
     if(photoSections.length){
       doc.addPage(); y=20;
       doc.setFont('helvetica','bold'); doc.setFontSize(13); doc.setTextColor(16,77,94);
       doc.text('PHOTOS', marginX, y); y+=9;
       for(const sec of photoSections){
-        for(const label of sec.labels){
-          const photos=photoData[label]||[];
+        for(const it of sec.items){
+          const photos=photoData[it.key]||[];
           if(!photos.length) continue;
           checkBreak(8);
           doc.setFont('helvetica','bold'); doc.setFontSize(10); doc.setTextColor(16,77,94);
-          doc.text(`${sec.title} — ${label}`, marginX, y); y+=5;
+          const ttl = it.free ? `${sec.title} — ${photoLabel(it)}` : photoLabel(it);
+          doc.text(__pdfSafe(ttl), marginX, y); y+=5;
           for(const dataUrl of photos.map(NeosPhotos.src)){
             const dims = await __loadImageDims(dataUrl);
             let imgW=contentW, imgH=70;

@@ -24,6 +24,8 @@
        set: (list) => true|false,      // enregistre ; false si échec
        annotate: false,                // true pour permettre l'annotation
        comment: { get, set },          // optionnel : zone de commentaire
+       rename: { get, set },           // optionnel : nom libre donné par
+                                       //  l'utilisateur (demandé à la 1re photo)
        inline: false,                  // true : carte insérée dans un formulaire
        onChange: () => {}              // optionnel : après chaque modification
      });
@@ -90,7 +92,20 @@
         <button type="button" class="np-btn np-btn-cam">📷 Photo</button>
         <button type="button" class="np-btn np-btn-gal">🖼 Galerie</button>
       </div>`;
-    el.querySelector('.np-title').textContent = opts.title;
+    const titleEl = el.querySelector('.np-title');
+    titleEl.textContent = opts.title;
+    let nameInput = null;
+    if (opts.rename) {
+      // Catégorie libre : le nom est saisi par l'utilisateur
+      nameInput = document.createElement('input');
+      nameInput.className = 'np-name';
+      nameInput.type = 'text';
+      nameInput.placeholder = opts.title + ' — nommer la photo…';
+      nameInput.value = opts.rename.get() || '';
+      nameInput.oninput = () => opts.rename.set(nameInput.value.trim());
+      titleEl.replaceWith(nameInput);
+    }
+    const label = () => (opts.rename && opts.rename.get()) || opts.title;
     const thumbs = el.querySelector('.np-thumbs');
     const count  = el.querySelector('.np-count');
     const cam = el.querySelector('#'+id+'-cam'), gal = el.querySelector('#'+id+'-gal');
@@ -127,17 +142,17 @@
         t.querySelector('img').src = p.src;
         t.querySelector('img').onclick = () => openViewer(p.src);
         t.querySelector('.np-del').onclick = () => {
-          if (!confirm(`Supprimer cette photo (${opts.title}) ?`)) return;
+          if (!confirm(`Supprimer cette photo (${label()}) ?`)) return;
           const arr = list(); arr.splice(i, 1);
           save(arr); render();
-          toast(`🗑 Photo supprimée — ${opts.title}`);
+          toast(`🗑 Photo supprimée — ${label()}`);
         };
         const ann = t.querySelector('.np-ann');
         if (ann) ann.onclick = () => openAnnotate(p, (updated) => {
           const arr = list(); arr[i] = updated;
           if (!save(arr)) { toast('⚠ Mémoire pleine : annotation non enregistrée', 5000); return; }
           render();
-          toast(`✔ Annotation enregistrée — ${opts.title}`);
+          toast(`✔ Annotation enregistrée — ${label()}`);
         });
         thumbs.appendChild(t);
       });
@@ -163,7 +178,12 @@
         return;
       }
       render();
-      toast(`✔ ${added.length} photo(s) — ${opts.title}`);
+      // Catégorie libre pas encore nommée : on demande le nom tout de suite
+      if (nameInput && !nameInput.value.trim()) {
+        const v = (prompt('Nom de cette photo :', '') || '').trim();
+        if (v) { nameInput.value = v; opts.rename.set(v); }
+      }
+      toast(`✔ ${added.length} photo(s) — ${label()}`);
     }
     cam.onchange = () => onFiles(cam);
     gal.onchange = () => onFiles(gal);
