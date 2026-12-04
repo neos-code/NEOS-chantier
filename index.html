@@ -92,6 +92,10 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 .toast.show{opacity:1;transform:translateY(0)}
 
 @media(min-width:600px){.toast{left:auto}}
+/* Pied de page collé en bas de l'écran, même avec peu de projets */
+body{display:flex;flex-direction:column}
+#content{flex:1 0 auto;width:100%}
+.credit{text-align:center;font-size:.62rem;color:#d3d8de;padding:4px 16px calc(18px + env(safe-area-inset-bottom));letter-spacing:.02em;user-select:none}
 </style>
 </head>
 <body>
@@ -102,7 +106,8 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 </div>
 
 <div class="content" id="content"></div>
-<div id="storage-usage" style="text-align:center;font-size:.72rem;color:var(--muted);padding:0 16px 24px;font-family:'DM Mono',monospace"></div>
+<div id="storage-usage" style="text-align:center;font-size:.72rem;color:var(--muted);padding:0 16px 8px;font-family:'DM Mono',monospace"></div>
+<div class="credit">Développé par Robin Coatleven, alternant NEOS</div>
 
 <!-- MODAL: nouveau projet -->
 <div class="modal-overlay" id="modal-project">

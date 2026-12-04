@@ -1,4 +1,4 @@
-const CACHE_NAME = 'neos-chantier-v17';
+const CACHE_NAME = 'neos-chantier-v18';
 const ASSETS = [
   './index.html',
   './suivi_chantier.html',
