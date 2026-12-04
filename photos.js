@@ -22,6 +22,7 @@
        num: 3,                         // optionnel : numéro affiché
        get: () => [...],               // renvoie la liste actuelle
        set: (list) => true|false,      // enregistre ; false si échec
+                                       //  (peut aussi renvoyer une Promise)
        annotate: false,                // true pour permettre l'annotation
        comment: { get, set },          // optionnel : zone de commentaire
        rename: { get, set },           // optionnel : nom libre donné par
@@ -122,11 +123,12 @@
     }
 
     const list = () => (opts.get() || []).map(norm);
-    const save = (arr) => {
-      const ok = opts.set(arr) !== false;
+    const save = async (arr) => {
+      const ok = (await opts.set(arr)) !== false;
       if (ok && opts.onChange) opts.onChange();
       return ok;
     };
+    const FULL_MSG = '⚠ Espace de stockage du téléphone plein : photo non enregistrée. Exportez puis videz d\'anciens rapports.';
 
     function render(){
       const photos = list();
@@ -141,16 +143,16 @@
           </div>`;
         t.querySelector('img').src = p.src;
         t.querySelector('img').onclick = () => openViewer(p.src);
-        t.querySelector('.np-del').onclick = () => {
+        t.querySelector('.np-del').onclick = async () => {
           if (!confirm(`Supprimer cette photo (${label()}) ?`)) return;
           const arr = list(); arr.splice(i, 1);
-          save(arr); render();
+          await save(arr); render();
           toast(`🗑 Photo supprimée — ${label()}`);
         };
         const ann = t.querySelector('.np-ann');
-        if (ann) ann.onclick = () => openAnnotate(p, (updated) => {
+        if (ann) ann.onclick = () => openAnnotate(p, async (updated) => {
           const arr = list(); arr[i] = updated;
-          if (!save(arr)) { toast('⚠ Mémoire pleine : annotation non enregistrée', 5000); return; }
+          if (!(await save(arr))) { toast(FULL_MSG, 6000); return; }
           render();
           toast(`✔ Annotation enregistrée — ${label()}`);
         });
@@ -172,9 +174,9 @@
       }
       if (!added.length) { toast('⚠ Impossible de lire cette image', 4000); return; }
       const before = list();
-      if (!save(before.concat(added))) {
-        opts.set(before);
-        toast('⚠ Mémoire pleine : photo non enregistrée. Supprimez des photos ou exportez puis videz un rapport.', 6000);
+      if (!(await save(before.concat(added)))) {
+        render();
+        toast(FULL_MSG, 7000);
         return;
       }
       render();

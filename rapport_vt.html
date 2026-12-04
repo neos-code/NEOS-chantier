@@ -394,6 +394,7 @@ select.field-input option { background: var(--card); }
 <div class="toast" id="toast"></div>
 
 <script src="jspdf.umd.min.js"></script>
+<script src="store.js"></script>
 <script src="photos.js"></script>
 <script>
 /* ═══════════════════════════════════════════
@@ -710,7 +711,10 @@ function renderPhotoCard(label, num) {
     inline: true,
     annotate: true,
     get: () => entry().items,
-    set: list => { entry().items = list; return savePhotos(); },
+    set: async list => {
+      const prev = entry().items; entry().items = list;
+      const ok = await savePhotos(); if (!ok) entry().items = prev; return ok;
+    },
     comment: {
       get: () => entry().comment || '',
       set: v => { entry().comment = v; savePhotos(); }
@@ -779,14 +783,11 @@ function loadVal(id) {
   const f = allFields.find(x=>x.id===id);
   return f?.default || '';
 }
-function savePhotos() {
-  try { localStorage.setItem(PFX+'photos', JSON.stringify(photoData)); return true; }
-  catch(e){ return false; }
-}
+// Photos rangées dans IndexedDB (store.js) — plus de limite à 5 Mo
+function savePhotos() { return NeosStore.set(PFX+'photos', photoData); }
 function loadPhotos() {
   try {
-    const raw = localStorage.getItem(PFX+'photos');
-    if (raw) Object.assign(photoData, JSON.parse(raw));
+    Object.assign(photoData, NeosStore.get(PFX+'photos', {}));
     let changed = false;
     // « Plan de masse » a été renommé « Plan de bâtiment »
     if (photoData['Plan de masse'] && !photoData['Plan de bâtiment']) {
@@ -1025,6 +1026,7 @@ function doReset() {
   const keepDept = loadVal('dept');
   const allKeys = Object.keys(localStorage).filter(k => k.startsWith(PFX) && k !== PFX+'rapnum_counter');
   allKeys.forEach(k => localStorage.removeItem(k));
+  NeosStore.removePrefix(PFX);
 
   // restore dept
   if (keepDept) saveVal('dept', keepDept);
@@ -1073,7 +1075,8 @@ function __seedFromProject(){
 /* ═══════════════════════════════════════════
    INIT
 ═══════════════════════════════════════════ */
-(function init() {
+(async function init() {
+  await NeosStore.init();
   __seedFromProject();
   loadPhotos();
   buildNav();

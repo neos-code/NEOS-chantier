@@ -210,6 +210,7 @@ select.field-input option{background:var(--card)}
 <div class="toast" id="toast"></div>
 
 <script src="jspdf.umd.min.js"></script>
+<script src="store.js"></script>
 <script src="actions.js"></script>
 <script src="photos.js"></script>
 <script src="participants.js"></script>
@@ -661,20 +662,21 @@ function photoCard(it){
   return NeosPhotos.card({
     title: it.label,
     get: ()=>photoData[key]||[],
-    set: list=>{ photoData[key]=list; return savePhotos(); },
+    set: async list=>{
+      const prev=photoData[key]; photoData[key]=list;
+      const ok=await savePhotos(); if(!ok) photoData[key]=prev; return ok;
+    },
     rename: it.free ? {
       get: ()=>g('photo_name_'+catId(key)),
       set: v=>s('photo_name_'+catId(key), v)
     } : null
   });
 }
-function savePhotos(){
-  try{ localStorage.setItem(PFX+'photos', JSON.stringify(photoData)); return true; }
-  catch(e){ return false; }
-}
+// Photos rangées dans IndexedDB (store.js) — plus de limite à 5 Mo
+function savePhotos(){ return NeosStore.set(PFX+'photos', photoData); }
 function loadPhotos(){
   Object.keys(photoData).forEach(k=>delete photoData[k]);
-  Object.assign(photoData, gj('photos',{}));
+  Object.assign(photoData, NeosStore.get(PFX+'photos',{}));
 }
 
 /* ═══ EXPORT PDF ═══ */
@@ -919,6 +921,7 @@ function doReset(){
   const n=parseInt(localStorage.getItem(PFX+'rapnum_counter')||'0')+1;
   localStorage.setItem(PFX+'rapnum_counter',String(n));
   Object.keys(localStorage).filter(k=>k.startsWith(PFX)&&k!==PFX+'rapnum_counter').forEach(k=>localStorage.removeItem(k));
+  NeosStore.removePrefix(PFX);
   actionRows=[];
   Object.keys(photoData).forEach(k=>delete photoData[k]);
   closeModal();
@@ -954,7 +957,8 @@ function showToast(msg,d=2800){
 }
 
 /* ═══ INIT ═══ */
-(function init(){
+(async function init(){
+  await NeosStore.init();
   if(!localStorage.getItem(PFX+'rapnum_counter'))localStorage.setItem(PFX+'rapnum_counter','1');
   __seedFromProject();
   buildNav();buildContent();switchPage(0);updateProgress();

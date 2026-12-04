@@ -102,6 +102,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 </div>
 
 <div class="content" id="content"></div>
+<div id="storage-usage" style="text-align:center;font-size:.72rem;color:var(--muted);padding:0 16px 24px;font-family:'DM Mono',monospace"></div>
 
 <!-- MODAL: nouveau projet -->
 <div class="modal-overlay" id="modal-project">
@@ -177,6 +178,7 @@ body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);min
 
 <div class="toast" id="toast"></div>
 
+<script src="store.js"></script>
 <script src="actions.js"></script>
 <script>
 /* ═══ DOC TYPES CONFIG ═══ */
@@ -436,6 +438,7 @@ function doDeleteProject(){
   const docsToDelete = getDocuments().filter(d=>d.projectId===id);
   docsToDelete.forEach(d=>{
     Object.keys(localStorage).filter(k=>k.startsWith('doc_'+d.id+'_')).forEach(k=>localStorage.removeItem(k));
+    NeosStore.removePrefix('doc_'+d.id+'_');
   });
   saveDocuments(getDocuments().filter(d=>d.projectId!==id));
   NeosActions.purgeProject(id);
@@ -517,6 +520,7 @@ function askDeleteDocument(id){
 function doDeleteDocument(){
   const id = pendingDeleteDocId;
   Object.keys(localStorage).filter(k=>k.startsWith('doc_'+id+'_')).forEach(k=>localStorage.removeItem(k));
+  NeosStore.removePrefix('doc_'+id+'_');
   saveDocuments(getDocuments().filter(d=>d.id!==id));
   // Les actions appartiennent au projet, pas au document : elles restent
   // dans le "Suivi des actions" même si le document qui les a créées est
@@ -543,6 +547,18 @@ function doDeleteProjectAction(){
 
 /* ═══ INIT ═══ */
 render();
+// Déplace les photos des anciennes versions vers IndexedDB (libère le
+// localStorage) et affiche l'espace utilisé.
+NeosStore.init().then(showStorageUsage);
+async function showStorageUsage(){
+  const u = await NeosStore.usage();
+  const el = document.getElementById('storage-usage');
+  if(!u || !el || !u.quota) return;
+  const mo = b => (b/1048576).toFixed(b<10485760?1:0).replace('.',',');
+  const pct = Math.round(u.used/u.quota*100);
+  el.textContent = `💾 Stockage utilisé : ${mo(u.used)} Mo sur ${mo(u.quota)} Mo disponibles (${pct} %)`;
+  el.style.color = pct>85 ? 'var(--danger)' : 'var(--muted)';
+}
 
 /* ═══ SERVICE WORKER (PWA offline) ═══ */
 if('serviceWorker' in navigator){
